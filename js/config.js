@@ -18,8 +18,19 @@ export const firebaseConfig = {
   measurementId: "G-4N3D9DBX46"
 };
 
+// ─── File transfer: Cloudinary (free plan) ───────────────────────────────────
+// 1. Make a free account at https://cloudinary.com
+// 2. cloudName: shown on your Dashboard (top left), e.g. "dab12cd3e"
+// 3. uploadPreset: Settings > Upload > Upload presets > Add preset,
+//    set "Signing mode" to UNSIGNED, copy its name here.
+// Both values are safe to be public. Never put your Cloudinary API *secret* here.
+export const CLOUDINARY = {
+  cloudName: "YOUR_CLOUD_NAME",
+  uploadPreset: "YOUR_UPLOAD_PRESET"
+};
+
 export const APP_SETTINGS = {
   // Largest file a user can send, in MB.
-  // If you change this, also change the size limit in storage.rules.
-  maxFileMB: 25
+  // Cloudinary's free plan allows 10 MB per non-image file (images/video are allowed larger).
+  maxFileMB: 10
 };

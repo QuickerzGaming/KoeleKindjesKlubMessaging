@@ -3,13 +3,11 @@ import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, si
          onAuthStateChanged, updateProfile, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, limit, doc, setDoc, getDoc,
          getDocs, where, serverTimestamp, deleteDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
-import { firebaseConfig, APP_SETTINGS } from "./config.js";
+import { firebaseConfig, CLOUDINARY, APP_SETTINGS } from "./config.js";
 
-const app     = initializeApp(firebaseConfig);
-const auth    = getAuth(app);
-const db      = getFirestore(app);
-const storage = getStorage(app);
+const app  = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db   = getFirestore(app);
 const MAX_BYTES = APP_SETTINGS.maxFileMB * 1024 * 1024;
 
 // ─── State ────────────────────────────────────────────────────────────────────
@@ -572,26 +570,38 @@ function scrollToMessage(id) {
 }
 
 // ─── Sending (text + files) ───────────────────────────────────────────────────
+// Files are uploaded straight from the browser to Cloudinary (free plan, unsigned upload preset).
 function uploadFile(file, c, convo, onProgress) {
   return new Promise((resolve, reject) => {
-    const safe = file.name.replace(/[^\w.\-]+/g, '_').slice(-80) || 'bestand';
-    const path = `files/${c}/${convo}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safe}`;
-    const isImg = file.type.startsWith('image/');
-    const meta = { contentType: file.type || 'application/octet-stream' };
-    if (!isImg) meta.contentDisposition = `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`;
-    const task = uploadBytesResumable(storageRef(storage, path), file, meta);
-    task.on('state_changed', s => onProgress(s.bytesTransferred / s.totalBytes), reject, async () => {
-      try { resolve({ url: await getDownloadURL(task.snapshot.ref), name: file.name, size: file.size, type: file.type || '', path }); }
-      catch (e) { reject(e); }
-    });
+    if (!CLOUDINARY.cloudName || CLOUDINARY.cloudName.startsWith('YOUR_') || !CLOUDINARY.uploadPreset || CLOUDINARY.uploadPreset.startsWith('YOUR_')) {
+      return reject(new Error('Cloudinary is nog niet ingesteld. Vul cloudName en uploadPreset in js/config.js in (zie README).'));
+    }
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('upload_preset', CLOUDINARY.uploadPreset);
+    fd.append('folder', `kkk/${c}`);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `https://api.cloudinary.com/v1_1/${encodeURIComponent(CLOUDINARY.cloudName)}/auto/upload`);
+    xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    xhr.onerror = () => reject(new Error('Geen verbinding met Cloudinary.'));
+    xhr.onload = () => {
+      let json = {};
+      try { json = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status >= 200 && xhr.status < 300 && json.secure_url) {
+        resolve({ url: json.secure_url, name: file.name, size: file.size, type: file.type || '', path: json.public_id || '' });
+      } else {
+        reject(new Error(json.error?.message || `Upload mislukt (${xhr.status}).`));
+      }
+    };
+    xhr.send(fd);
   });
 }
 function uploadErrorText(e) {
-  const code = e?.code || '';
-  if (code === 'storage/unauthorized') return 'Geen toestemming om te uploaden. Controleer storage.rules en of je bent ingelogd.';
-  if (code === 'storage/quota-exceeded') return 'Opslagquotum van Firebase is vol.';
-  if (code === 'storage/retry-limit-exceeded' || code === 'storage/unknown') return 'Upload mislukt. Is Firebase Storage aangezet voor dit project (zie README)?';
-  return e?.message || 'Upload mislukt.';
+  const m = e?.message || 'Upload mislukt.';
+  if (/preset/i.test(m)) return 'Cloudinary: upload preset niet gevonden of niet "Unsigned". Controleer js/config.js en de README. (' + m + ')';
+  if (/cloud name/i.test(m)) return 'Cloudinary: cloud name klopt niet. Controleer js/config.js.';
+  if (/size|large/i.test(m)) return 'Bestand is te groot voor het gratis Cloudinary-plan (max ' + APP_SETTINGS.maxFileMB + ' MB).';
+  return m;
 }
 async function sendMessage() {
   if (sending || !currentConvo) return;

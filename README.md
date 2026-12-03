@@ -1,42 +1,36 @@
 # Koele Kindjes Klub Messaging
 
-Chat site: Firebase Auth + Firestore + Firebase Storage, hosted on Netlify. No build step.
+Chat site: Firebase Auth + Firestore for accounts and messages, Cloudinary (free plan) for file transfer, hosted on Netlify. No build step, and no Firebase Storage needed.
 
 ```
 index.html          markup
 css/styles.css      styling
-js/config.js        Firebase config + settings (all keys live here)
+js/config.js        Firebase config + Cloudinary settings (all keys live here)
 js/app.js           app logic
 firestore.rules     paste into Firebase > Firestore > Rules
-storage.rules       paste into Firebase > Storage > Rules
 netlify.toml        Netlify settings
 ```
 
 ## Do this by hand (one time)
 
-1. **Turn on Firebase Storage** (needed for file transfer)
-   Firebase console > Build > Storage > Get started.
-   Storage may require the Blaze (pay-as-you-go) plan on newer projects. It has a free monthly allowance, and you can set a budget alert.
-2. **Publish the rules**
-   - Firestore Database > Rules: paste `firestore.rules` > Publish.
-   - Storage > Rules: paste `storage.rules` > Publish.
-3. **Authorize your Netlify domain**
-   Authentication > Settings > Authorized domains > add `your-site.netlify.app` (and any custom domain).
-4. **Create the Firestore indexes if asked**
-   If the browser console shows a "query requires an index" error with a link, click the link and press Create.
-5. **Allow downloads from other sites (CORS), only if downloads fail**
-   Normally not needed, because files open through download links.
+1. **Make a free Cloudinary account** at https://cloudinary.com (no credit card).
+   - Copy your **Cloud name** from the Dashboard (top left).
+   - Go to Settings (gear) > **Upload** > **Upload presets** > **Add upload preset**.
+     Set **Signing mode** to **Unsigned**, save, and copy the preset name.
+   - Paste both into `js/config.js` (`cloudName` and `uploadPreset`).
+2. **Allow PDF and ZIP delivery** in Cloudinary: Settings > **Security** > tick
+   "Allow delivery of PDF and ZIP files". New accounts block these by default, so without this PDFs and zips won't download.
+3. **Publish the Firestore rules**: Firebase > Firestore Database > Rules: paste `firestore.rules` > Publish.
+4. **Authorize your Netlify domain**: Firebase > Authentication > Settings > Authorized domains > add `your-site.netlify.app`.
+5. **Create Firestore indexes if asked**: if the browser console shows a "query requires an index" link, click it and press Create.
 6. **Push to GitHub.** Netlify redeploys automatically.
 
 ## Notes
 
-- `js/config.js` is still public in the browser. That is normal for Firebase web config; the rules are what protect your data.
-- The ImgBB key is gone: images and all other files now go to Firebase Storage. Old messages with ImgBB images still display.
-- Max file size is 25 MB. Change it in `js/config.js` **and** `storage.rules`.
-- Storage rules only check that you are logged in. Anyone who has a file's link can open it, so treat links as semi-private.
-- Old users created before this version have their e-mail saved as typed. Lookups use lowercase, so if someone can't be found, have them re-save their profile or edit their `users` doc to lowercase.
+- `js/config.js` is public in the browser. That is fine for the Firebase web config and for the Cloudinary cloud name and unsigned preset. Never put a Cloudinary API secret in it.
+- Free Cloudinary limits: 10 MB per non-image file, and a monthly usage allowance. Check your Dashboard now and then. Change `maxFileMB` in `js/config.js` if your limit differs.
+- Anyone who has a file's link can open it, so treat links as semi-private.
+- Old messages with ImgBB images still display.
+- Old users created before this version have their e-mail saved as typed. Lookups use lowercase, so if someone can't be found, have them re-save their profile or lowercase the email in their `users` doc.
 - Old private channels with `members: null` should be recreated.
-
-## Rotate the old ImgBB key
-
-The old key was committed to GitHub history. Delete it in your ImgBB account.
+- The old ImgBB key is still in your GitHub history. Delete it in your ImgBB account.
