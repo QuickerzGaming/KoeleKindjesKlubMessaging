@@ -1,0 +1,12 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Shared files: logged-in users can upload (max 25 MB) and read.
+    // Keep the 25 in sync with APP_SETTINGS.maxFileMB in js/config.js.
+    match /files/{col}/{convo}/{name} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.resource.size < 25 * 1024 * 1024;
+      allow update, delete: if false;
+    }
+  }
+}
